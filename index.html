@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vidcut - محرر فيديو</title>
+<title>Vidcut - محرر فيديو MP4</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -113,7 +113,6 @@
 </header>
 
 <main>
-  <!-- منطقة المعاينة -->
   <section class="preview-wrap">
     <canvas id="canvas" width="1280" height="720"></canvas>
     <div class="controls">
@@ -126,7 +125,6 @@
     <div class="status" id="status">جاهز. أضف ملفات من الشريط الجانبي.</div>
   </section>
 
-  <!-- الشريط الجانبي -->
   <aside class="sidebar">
     <div>
       <span class="section-title">🖼️ صورة الخلفية</span>
@@ -163,32 +161,19 @@
 
     <div>
       <span class="section-title">📤 التصدير</span>
-      <button id="btnExport" class="primary" style="width:100%" disabled>⬇️ تحميل الفيديو (WebM)</button>
+      <button id="btnExport" class="primary" style="width:100%" disabled>⬇️ تحميل الفيديو</button>
     </div>
   </aside>
 </main>
 
 <script>
-// ========== الحالة ==========
 const state = {
-  image: null,        // HTMLImageElement
-  audio: null,        // { element, name }
-  micStream: null,    // MediaStream
-  micSource: null,
-  micGain: null,
-  audioCtx: null,
-  dest: null,
-  isPlaying: false,
-  isRecording: false,
-  recorder: null,
-  chunks: [],
-  startTime: 0,
-  animationId: null,
-  text: '',
-  volume: 0.8,
+  image: null, audio: null, micStream: null, micSource: null, micGain: null,
+  audioCtx: null, dest: null, isPlaying: false, isRecording: false,
+  recorder: null, chunks: [], startTime: 0, animationId: null,
+  text: '', volume: 0.8, lastBlob: null,
 };
 
-// ========== العناصر ==========
 const canvas = document.getElementById('canvas');
 const ctx2d = canvas.getContext('2d');
 const btnPlay = document.getElementById('btnPlay');
@@ -204,24 +189,19 @@ const audioInput = document.getElementById('audioInput');
 const textInput = document.getElementById('textInput');
 const volumeInput = document.getElementById('volume');
 
-// ========== دوال مساعدة ==========
 function setStatus(msg, type = '') {
   statusEl.textContent = msg;
   statusEl.className = 'status' + (type ? ' ' + type : '');
 }
-
 function formatTime(ms) {
   const s = Math.floor(ms / 1000);
-  const m = Math.floor(s / 60);
-  return `${String(m).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`;
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 }
-
 function renderTracks() {
   const items = [];
   if (state.image) items.push({ icon: '🖼️', name: 'صورة الخلفية', key: 'image' });
   if (state.audio) items.push({ icon: '🎵', name: state.audio.name, key: 'audio' });
   if (state.micStream) items.push({ icon: '🎤', name: 'ميكروفون', key: 'mic' });
-
   if (items.length === 0) {
     tracksEl.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:8px">لا توجد مسارات بعد</div>';
     return;
@@ -233,11 +213,8 @@ function renderTracks() {
       <button data-key="${it.key}">✕</button>
     </div>
   `).join('');
-  tracksEl.querySelectorAll('button').forEach(b => {
-    b.onclick = () => removeTrack(b.dataset.key);
-  });
+  tracksEl.querySelectorAll('button').forEach(b => b.onclick = () => removeTrack(b.dataset.key));
 }
-
 function removeTrack(key) {
   if (key === 'image') state.image = null;
   if (key === 'audio') {
@@ -245,64 +222,42 @@ function removeTrack(key) {
     state.audio = null;
   }
   if (key === 'mic') stopMic();
-  renderTracks();
-  updateExportButton();
-  drawFrame(0);
+  renderTracks(); updateExportButton(); drawFrame(0);
 }
-
 function updateExportButton() {
-  btnExport.disabled = !(state.image || state.audio || state.micStream);
+  btnExport.disabled = !state.lastBlob && !(state.image || state.audio || state.micStream);
 }
 
-// ========== الرسم على الـ Canvas ==========
 function drawFrame(elapsedMs) {
   const W = canvas.width, H = canvas.height;
-  // خلفية سوداء
-  ctx2d.fillStyle = '#000';
-  ctx2d.fillRect(0, 0, W, H);
-
-  // صورة الخلفية
+  ctx2d.fillStyle = '#000'; ctx2d.fillRect(0, 0, W, H);
   if (state.image) {
     const img = state.image;
     const scale = Math.max(W / img.width, H / img.height);
     const w = img.width * scale, h = img.height * scale;
     ctx2d.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
   } else {
-    // خلفية متحركة بسيطة
     const grad = ctx2d.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#1a0f33');
-    grad.addColorStop(1, '#3a1a4a');
-    ctx2d.fillStyle = grad;
-    ctx2d.fillRect(0, 0, W, H);
+    grad.addColorStop(0, '#1a0f33'); grad.addColorStop(1, '#3a1a4a');
+    ctx2d.fillStyle = grad; ctx2d.fillRect(0, 0, W, H);
   }
-
-  // النص
   if (state.text) {
     ctx2d.font = 'bold 56px system-ui, sans-serif';
-    ctx2d.textAlign = 'center';
-    ctx2d.textBaseline = 'middle';
-    ctx2d.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
     const tw = ctx2d.measureText(state.text).width;
+    ctx2d.fillStyle = 'rgba(0,0,0,0.55)';
     ctx2d.fillRect(W/2 - tw/2 - 24, H/2 - 48, tw + 48, 96);
-    ctx2d.fillStyle = '#fff';
-    ctx2d.fillText(state.text, W/2, H/2);
+    ctx2d.fillStyle = '#fff'; ctx2d.fillText(state.text, W/2, H/2);
   }
-
-  // مؤشر التسجيل
   if (state.isRecording) {
     const t = (performance.now() / 500) % 1;
-    ctx2d.beginPath();
-    ctx2d.arc(W - 40, 40, 12, 0, Math.PI * 2);
-    ctx2d.fillStyle = `rgba(251,113,133,${0.5 + 0.5 * Math.abs(Math.sin(t * Math.PI))})`;
-    ctx2d.fill();
-    ctx2d.fillStyle = '#fff';
-    ctx2d.font = 'bold 18px monospace';
-    ctx2d.textAlign = 'right';
+    ctx2d.beginPath(); ctx2d.arc(W - 40, 40, 12, 0, Math.PI * 2);
+    ctx2d.fillStyle = `rgba(251,113,133,${0.5 + 0.5 * Math.abs(Math.sin(t * Math.PI))})`; ctx2d.fill();
+    ctx2d.fillStyle = '#fff'; ctx2d.font = 'bold 18px monospace'; ctx2d.textAlign = 'right';
     ctx2d.fillText(formatTime(elapsedMs), W - 60, 47);
   }
 }
 
-// ========== حلقة العرض ==========
 function loop() {
   if (!state.isPlaying) return;
   const elapsed = performance.now() - state.startTime;
@@ -310,123 +265,89 @@ function loop() {
   drawFrame(elapsed);
   state.animationId = requestAnimationFrame(loop);
 }
-
-// ========== التشغيل ==========
 function startPlayback() {
   if (state.isPlaying) return;
   if (!state.audioCtx) initAudioCtx();
-
-  state.isPlaying = true;
-  state.startTime = performance.now();
+  state.isPlaying = true; state.startTime = performance.now();
   btnPlay.textContent = '⏸ إيقاف';
-
-  // شغّل الصوت
-  if (state.audio) {
-    state.audio.element.currentTime = 0;
-    state.audio.element.play().catch(() => {});
-  }
-
+  if (state.audio) { state.audio.element.currentTime = 0; state.audio.element.play().catch(() => {}); }
   loop();
 }
-
 function stopPlayback() {
-  state.isPlaying = false;
-  btnPlay.textContent = '▶ تشغيل';
+  state.isPlaying = false; btnPlay.textContent = '▶ تشغيل';
   cancelAnimationFrame(state.animationId);
   if (state.audio) state.audio.element.pause();
-  if (state.micStream) { /* الميكروفون يستمر */ }
 }
 
-// ========== الميكروفون والصوت ==========
 function initAudioCtx() {
   state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   state.dest = state.audioCtx.createMediaStreamDestination();
 }
-
 async function toggleMic() {
   if (state.micStream) { stopMic(); return; }
   try {
     if (!state.audioCtx) initAudioCtx();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const source = state.audioCtx.createMediaStreamSource(stream);
-    const gain = state.audioCtx.createGain();
-    gain.gain.value = state.volume;
+    const gain = state.audioCtx.createGain(); gain.gain.value = state.volume;
     source.connect(gain).connect(state.dest);
     source.connect(gain).connect(state.audioCtx.destination);
-    state.micStream = stream;
-    state.micSource = source;
-    state.micGain = gain;
-    btnMic.textContent = '🛑 إيقاف الميكروفون';
-    btnMic.style.background = 'var(--red)';
-    btnMic.style.color = 'white';
+    state.micStream = stream; state.micSource = source; state.micGain = gain;
+    btnMic.textContent = '🛑 إيقاف الميكروفون'; btnMic.style.background = 'var(--red)'; btnMic.style.color = 'white';
     setStatus('الميكروفون مفعّل ✓', 'ok');
-    renderTracks();
-    updateExportButton();
-  } catch (e) {
-    setStatus('تعذر الوصول للميكروفون: ' + e.message, 'err');
-  }
+    renderTracks(); updateExportButton();
+  } catch (e) { setStatus('تعذر الوصول للميكروفون: ' + e.message, 'err'); }
 }
-
 function stopMic() {
-  if (state.micStream) {
-    state.micStream.getTracks().forEach(t => t.stop());
-    state.micStream = null;
-    state.micSource = null;
-    state.micGain = null;
-  }
-  btnMic.textContent = '🎙️ تفعيل الميكروفون';
-  btnMic.style.background = '';
-  btnMic.style.color = '';
-  renderTracks();
-  updateExportButton();
+  if (state.micStream) state.micStream.getTracks().forEach(t => t.stop());
+  state.micStream = null; state.micSource = null; state.micGain = null;
+  btnMic.textContent = '🎙️ تفعيل الميكروفون'; btnMic.style.background = ''; btnMic.style.color = '';
+  renderTracks(); updateExportButton();
 }
 
-// ========== التسجيل ==========
 function startRecording() {
   if (state.isRecording) return;
   if (!state.audioCtx) initAudioCtx();
 
-  // اجمع مسارات الفيديو والصوت
   const videoStream = canvas.captureStream(30);
   const audioTracks = [];
-
   if (state.audio) {
-    const src = state.audioCtx.createMediaElementSource(state.audio.element);
-    const gain = state.audioCtx.createGain();
-    gain.gain.value = state.volume;
-    src.connect(gain).connect(state.dest);
-    src.connect(gain).connect(state.audioCtx.destination);
-    state.audio._src = src;
-    state.audio._gain = gain;
+    if (!state.audio._src) {
+      const src = state.audioCtx.createMediaElementSource(state.audio.element);
+      const gain = state.audioCtx.createGain(); gain.gain.value = state.volume;
+      src.connect(gain).connect(state.dest);
+      src.connect(gain).connect(state.audioCtx.destination);
+      state.audio._src = src; state.audio._gain = gain;
+    }
   }
   if (state.dest) audioTracks.push(...state.dest.stream.getAudioTracks());
 
   const tracks = [...videoStream.getVideoTracks(), ...audioTracks];
   const combined = new MediaStream(tracks);
 
-  // اختر صيغة مدعومة
-  let mimeType = 'video/webm;codecs=vp9,opus';
-  if (!MediaRecorder.isTypeSupported(mimeType)) {
-    mimeType = 'video/webm;codecs=vp8,opus';
-  }
-  if (!MediaRecorder.isTypeSupported(mimeType)) {
-    mimeType = 'video/webm';
-  }
+  // ===== دعم MP4 الأساسي: الاكتشاف بترتيب الأولوية =====
+  let mimeType = 'video/mp4;codecs=avc1,mp4a.40.2';
+  if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
+  if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm;codecs=vp9,opus';
+  if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+  // ==========================================
 
   state.chunks = [];
   state.recorder = new MediaRecorder(combined, {
     mimeType,
     videoBitsPerSecond: 5_000_000,
   });
-  state.recorder.ondataavailable = e => {
-    if (e.data.size > 0) state.chunks.push(e.data);
-  };
+  state.recorder.ondataavailable = e => { if (e.data.size > 0) state.chunks.push(e.data); };
   state.recorder.onstop = () => {
-    const blob = new Blob(state.chunks, { type: 'video/webm' });
+    // إنشاء Blob بناءً على النوع الفعلي الذي تم اختياره
+    const actualType = state.recorder.mimeType || mimeType;
+    const blob = new Blob(state.chunks, { type: actualType });
     state.lastBlob = blob;
     const size = (blob.size / 1024 / 1024).toFixed(2);
-    setStatus(`تم التسجيل ✓ (${size} MB) — اضغط "تحميل"`, 'ok');
+    const fmt = actualType.includes('mp4') ? 'MP4' : 'WebM';
+    setStatus(`تم التسجيل ✓ (${fmt} · ${size} MB) — اضغط "تحميل"`, 'ok');
     btnExport.disabled = false;
+    btnExport.textContent = `⬇️ تحميل الفيديو (${fmt})`;
   };
 
   state.recorder.start(100);
@@ -434,11 +355,8 @@ function startRecording() {
   btnRecord.textContent = '⏹ إيقاف التسجيل';
   btnRecord.classList.add('active');
   setStatus('⏺ جارٍ التسجيل...', 'ok');
-
-  // ابدأ العرض تلقائياً
   if (!state.isPlaying) startPlayback();
 }
-
 function stopRecording() {
   if (!state.isRecording) return;
   state.recorder.stop();
@@ -448,88 +366,50 @@ function stopRecording() {
   stopPlayback();
 }
 
-// ========== الأحداث ==========
 imgInput.onchange = e => {
-  const file = e.target.files[0];
-  if (!file) return;
+  const file = e.target.files[0]; if (!file) return;
   const img = new Image();
   img.onload = () => {
-    state.image = img;
-    drawFrame(0);
-    renderTracks();
-    updateExportButton();
+    state.image = img; drawFrame(0); renderTracks(); updateExportButton();
     setStatus('تم تحميل الصورة ✓', 'ok');
   };
   img.src = URL.createObjectURL(file);
 };
-
 audioInput.onchange = e => {
-  const file = e.target.files[0];
-  if (!file) return;
+  const file = e.target.files[0]; if (!file) return;
   const audio = new Audio();
   audio.src = URL.createObjectURL(file);
   audio.loop = true;
-  audio.volume = 1; // الصوت الأصلي، نتحكم عبر gain
   state.audio = { element: audio, name: file.name };
-  renderTracks();
-  updateExportButton();
+  renderTracks(); updateExportButton();
   setStatus('تم تحميل الصوت ✓', 'ok');
 };
-
-textInput.oninput = e => {
-  state.text = e.target.value;
-  drawFrame(0);
-};
-
+textInput.oninput = e => { state.text = e.target.value; drawFrame(0); };
 volumeInput.oninput = e => {
   state.volume = e.target.value / 100;
   if (state.micGain) state.micGain.gain.value = state.volume;
-  if (state.audio && state.audio._gain) state.audio._gain.gain.value = state.volume;
   if (state.audio) state.audio.element.volume = state.volume;
 };
-
-btnPlay.onclick = () => {
-  if (state.isPlaying) stopPlayback();
-  else startPlayback();
-};
-
-btnRecord.onclick = () => {
-  if (state.isRecording) stopRecording();
-  else startRecording();
-};
-
+btnPlay.onclick = () => { if (state.isPlaying) stopPlayback(); else startPlayback(); };
+btnRecord.onclick = () => { if (state.isRecording) stopRecording(); else startRecording(); };
 btnMic.onclick = toggleMic;
-
 btnReset.onclick = () => {
-  stopRecording();
-  stopPlayback();
-  state.image = null;
-  state.audio = null;
-  state.text = '';
-  textInput.value = '';
-  stopMic();
-  timerEl.textContent = '00:00';
-  setStatus('جاهز.', '');
-  renderTracks();
-  updateExportButton();
-  drawFrame(0);
+  stopRecording(); stopPlayback(); stopMic();
+  state.image = null; state.audio = null; state.text = ''; state.lastBlob = null;
+  textInput.value = ''; timerEl.textContent = '00:00';
+  setStatus('جاهز.', ''); renderTracks(); updateExportButton(); drawFrame(0);
+  btnExport.textContent = '⬇️ تحميل الفيديو';
 };
-
 btnExport.onclick = () => {
-  if (!state.lastBlob) {
-    setStatus('سجّل الفيديو أولاً.', 'err');
-    return;
-  }
+  if (!state.lastBlob) { setStatus('سجّل الفيديو أولاً.', 'err'); return; }
+  const ext = state.lastBlob.type.includes('mp4') ? 'mp4' : 'webm';
   const url = URL.createObjectURL(state.lastBlob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = `vidcut-${Date.now()}.webm`;
-  a.click();
+  a.href = url; a.download = `vidcut-${Date.now()}.${ext}`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus('تم التحميل ✓', 'ok');
+  setStatus(`تم التحميل ✓ (${ext.toUpperCase()})`, 'ok');
 };
 
-// ========== التهيئة ==========
 drawFrame(0);
 </script>
 </body>
